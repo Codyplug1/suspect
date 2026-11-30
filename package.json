@@ -1,0 +1,9 @@
+{
+  "name": "suspect",
+  "version": "1.0.0",
+  "description": "Blocky murder mystery multiplayer game with bots",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" },
+  "engines": { "node": ">=18" }
+}
