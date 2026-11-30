@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SUSPECT</title>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>SUSPECT</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--red:#ff3b3b;--blue:#3b8bff;--ink:#fff;--mut:#a9b0bb}
@@ -55,6 +55,16 @@ kbd{background:#1c2230;border:1px solid #333c4d;border-bottom-width:3px;border-r
 #maphint{position:absolute;right:16px;top:232px;width:210px;text-align:center;font-size:11px;color:#aab;text-shadow:0 1px 2px #000}
 #leave{position:absolute;right:16px;top:252px;pointer-events:auto;background:rgba(10,12,18,.75);color:#fff;border:2px solid rgba(255,59,59,.6);border-radius:10px;padding:7px 16px;font-family:'Bebas Neue';font-size:20px;letter-spacing:1.5px;cursor:pointer}
 #leave:hover{background:var(--red)}
+canvas{touch-action:none}
+#touch{display:none}
+.touch #touch{display:block}.touch #click,.touch #maphint{display:none!important}
+.touch #mini{width:130px;height:130px}.touch #leave{top:154px;font-size:16px;padding:5px 10px}.touch #chat{width:46vw;bottom:auto;top:12px;left:12px}.touch #log{max-height:120px}.touch .msg{font-size:12px}.touch #chatin{display:none}
+.touch #acts{display:none}.touch #top{top:auto;bottom:12px}.touch .pill{font-size:16px;padding:5px 10px}
+#joy{position:absolute;left:28px;bottom:28px;width:130px;height:130px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);pointer-events:none}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.45)}
+.tb{position:absolute;pointer-events:auto;width:76px;height:76px;border-radius:50%;border:0;background:rgba(10,12,18,.6);color:#fff;font-size:30px;box-shadow:0 0 0 2px rgba(255,255,255,.25);touch-action:none}
+.tb:active{transform:scale(.92)}#tShoot{right:26px;bottom:110px;width:96px;height:96px;font-size:40px;background:rgba(59,139,255,.6)}#tKill{right:136px;bottom:40px;background:rgba(255,59,59,.65)}
+#tChat{right:26px;bottom:24px;width:60px;height:60px;font-size:24px}#tMap{right:150px;bottom:140px;width:60px;height:60px;font-size:24px}#tUp{right:230px;bottom:150px;width:60px;height:60px;font-size:24px}#tDown{right:230px;bottom:80px;width:60px;height:60px;font-size:24px}
 #end{background:rgba(8,10,16,.75);justify-content:center;text-align:center}
 #end h1{font-family:'Bebas Neue';font-size:120px;margin:0;letter-spacing:4px}
 #end p{font-size:20px;color:#dde}
@@ -88,6 +98,7 @@ kbd{background:#1c2230;border:1px solid #333c4d;border-bottom-width:3px;border-r
  <div id="click">CLICK TO PLAY</div>
  <canvas id="mini"></canvas><div id="maphint">M = big map · Esc = free mouse</div>
  <button id="leave">⟵ Leave game</button>
+ <div id="touch"><div id="joy"><div id="knob"></div></div><button class="tb" id="tShoot">🔫</button><button class="tb" id="tKill">🔪</button><button class="tb" id="tChat">💬</button><button class="tb" id="tMap">🗺️</button><button class="tb" id="tUp">⬆</button><button class="tb" id="tDown">⬇</button></div>
 </div>
 <div id="end" class="scr"><div><h1 id="eT"></h1><p id="eW"></p><p id="eI"></p><p style="color:#889">Back to lobby in a few seconds...</p></div></div>
 
@@ -102,8 +113,9 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 const ML=window.MAPLIB,M=ML.build(),$=id=>document.getElementById(id);
 
 // ---------- renderer ----------
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.78;
+const TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
+const renderer=new THREE.WebGLRenderer({antialias:!TOUCH,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,TOUCH?.85:1));
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.85;
 document.body.prepend(renderer.domElement);
 const scene=new THREE.Scene();scene.fog=new THREE.Fog('#a9bccc',70,190);
 const camera=new THREE.PerspectiveCamera(70,1,.1,500);
@@ -116,9 +128,9 @@ scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironme
   const a=Math.random()*6.28,r=120+Math.random()*120;cl.position.set(M.W/2+Math.cos(a)*r,50+Math.random()*30,M.W/2+Math.sin(a)*r);scene.add(cl)}}
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),.18,.35,.95);composer.addPass(bloom);composer.addPass(new OutputPass());
 function rs(){renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}rs();addEventListener('resize',rs);
-scene.add(new THREE.HemisphereLight('#dfe8f0','#5a5248',.5));
+scene.add(new THREE.HemisphereLight('#dfe8f0','#5a5248',.65));
 const sun=new THREE.DirectionalLight('#ffe9cc',1.6);sun.position.set(M.W/2+30,60,M.W/2+20);sun.target.position.set(M.W/2,0,M.W/2);scene.add(sun,sun.target);
-sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:150});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
+sun.castShadow=true;sun.shadow.mapSize.set(TOUCH?1024:1536,TOUCH?1024:1536);Object.assign(sun.shadow.camera,{left:-50,right:50,top:50,bottom:-50,near:1,far:150});sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;
 
 const MC={};const mat=(c,o)=>MC[c+JSON.stringify(o||{})]||(MC[c+JSON.stringify(o||{})]=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:0,envMapIntensity:.25},o||{})));
 function box(w,h,d,c,x,y,z,round){const g=round?new RoundedBoxGeometry(w,h,d,2,Math.min(w,h,d)*.12):new THREE.BoxGeometry(w,h,d);const m=new THREE.Mesh(g,mat(c));m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;scene.add(m);return m}
@@ -171,7 +183,6 @@ for(const p of M.props){const w=p.x1-p.x0,d=p.z1-p.z0,cx=(p.x0+p.x1)/2,cz=(p.z0+
  scene.traverse(o=>{if(o.isMesh&&!o.userData.r&&o!==undefined){}});rayWorld.push(m)}
 // lamps in every room
 for(const r of M.rooms){const x=r.cx,z=r.cz-6.5;box(.25,3.6,.25,'#59606e',x,1.8,z,1);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.35,16,12),new THREE.MeshStandardMaterial({color:'#fff6d8',emissive:'#ffd98a',emissiveIntensity:1.6}));bulb.position.set(x,3.8,z);scene.add(bulb);
- const pl=new THREE.PointLight('#ffd8a0',7,14,1.6);pl.position.set(x,3.6,z);scene.add(pl);
  // colored trim along the room's walls
  for(const [w,d,px,pz] of [[M.R,.12,r.cx,r.z0+.06],[M.R,.12,r.cx,r.z1-.06],[.12,M.R,r.x0+.06,r.cz],[.12,M.R,r.x1-.06,r.cz]])box(w,.35,d,r.color,px,.18,pz)}
 // trees outside
@@ -292,6 +303,19 @@ document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockEl
 document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.0025;pitch=Math.max(-1.2,Math.min(.9,pitch-e.movementY*.0025))});
 document.addEventListener('mousedown',e=>{if(locked&&e.button==0)tryShoot()});
 
+// ---------- touch controls (phones / tablets) ----------
+const joy={id:null,sx:0,sy:0,dx:0,dy:0},look={id:null,x:0,y:0};
+if(TOUCH){document.body.classList.add('touch');const cv=renderer.domElement;
+ cv.addEventListener('touchstart',e=>{for(const t of e.changedTouches){if(t.clientX<innerWidth*.45&&joy.id==null){joy.id=t.identifier;joy.sx=t.clientX;joy.sy=t.clientY;joy.dx=joy.dy=0}else if(look.id==null){look.id=t.identifier;look.x=t.clientX;look.y=t.clientY}}e.preventDefault()},{passive:false});
+ cv.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(t.identifier===joy.id){let dx=t.clientX-joy.sx,dy=t.clientY-joy.sy;const l=Math.hypot(dx,dy);if(l>50){dx*=50/l;dy*=50/l}joy.dx=dx;joy.dy=dy;$('knob').style.transform=`translate(${dx}px,${dy}px)`}
+  else if(t.identifier===look.id){yaw-=(t.clientX-look.x)*.006;pitch=Math.max(-1.2,Math.min(.9,pitch-(t.clientY-look.y)*.006));look.x=t.clientX;look.y=t.clientY}}e.preventDefault()},{passive:false});
+ const endT=e=>{for(const t of e.changedTouches){if(t.identifier===joy.id){joy.id=null;joy.dx=joy.dy=0;$('knob').style.transform=''}if(t.identifier===look.id)look.id=null}};
+ cv.addEventListener('touchend',endT);cv.addEventListener('touchcancel',endT);
+ const tap=(id,fn)=>$(id).addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();fn()},{passive:false});
+ const hold=(id,code)=>{$(id).addEventListener('touchstart',e=>{e.preventDefault();K[code]=true},{passive:false});$(id).addEventListener('touchend',()=>K[code]=false)};
+ tap('tShoot',()=>tryShoot());tap('tKill',()=>tryKill());tap('tMap',()=>{bigMap=!bigMap;$('mini').classList.toggle('big',bigMap)});
+ tap('tChat',()=>{const v=prompt('Chat:');if(v&&v.trim())send({t:'chat',text:v.trim()})});hold('tUp','Space');hold('tDown','KeyC')}
+const axes=()=>[Math.max(-1,Math.min(1,(K.KeyW?1:0)-(K.KeyS?1:0)-joy.dy/50)),Math.max(-1,Math.min(1,(K.KeyD?1:0)-(K.KeyA?1:0)+joy.dx/50))];
 const RC=new THREE.Raycaster(),V0=new THREE.Vector2(0,0);
 function aimHit(){RC.setFromCamera(V0,camera);RC.far=60;const list=rayWorld.slice();for(const p of P.values())if(p.alive&&p.id!=myId&&p.av)list.push(...p.av.parts);const h=RC.intersectObjects(list,false);
  for(const x of h){if(me&&x.point.distanceTo(new THREE.Vector3(me.x,1.2,me.z))<1.2)continue;return x}return null}
@@ -304,22 +328,23 @@ function tryKill(){if(state!='play'||role!='imp'||!me||!me.alive||cd>0)return;co
 function collide(x,z){const r=.4;for(const w of solids){const nx=Math.max(w.x0,Math.min(x,w.x1)),nz=Math.max(w.z0,Math.min(z,w.z1)),dx=x-nx,dz=z-nz,d=Math.hypot(dx,dz);if(d<r&&d>1e-6){x=nx+dx/d*r;z=nz+dz/d*r}else if(d<=1e-6){x+=.05}}return[x,z]}
 
 // ---------- loop ----------
-let last=performance.now();
+let last=performance.now(),hudT=0,aimCache=null;
+scene.traverse(o=>{if(o.isMesh||o.isGroup){o.updateMatrix();o.matrixAutoUpdate=false}});
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
  if((state=='play'||state=='spec'||state=='end')&&me){
   cd-=dt;shotCd-=dt;
   if(!me.alive&&!chatting){// ghost: fly fast through everything
-   if(me.y==null)me.y=3;const f=(K.KeyW?1:0)-(K.KeyS?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0),u=(K.Space?1:0)-(K.KeyC?1:0),sp=(K.ShiftLeft?55:22)*dt,cp=Math.cos(pitch);
+   if(me.y==null)me.y=3;const [f,s]=axes(),u=(K.Space?1:0)-(K.KeyC?1:0),sp=(K.ShiftLeft?55:22)*dt,cp=Math.cos(pitch);
    me.x+=(Math.sin(yaw)*cp*f-Math.cos(yaw)*s)*sp;me.z+=(Math.cos(yaw)*cp*f+Math.sin(yaw)*s)*sp;me.y=Math.max(.5,Math.min(80,me.y+(Math.sin(pitch)*f+u)*sp))}
-  else if(!chatting&&state!='end'){const f=(K.KeyW?1:0)-(K.KeyS?1:0),s=(K.KeyD?1:0)-(K.KeyA?1:0),fx=Math.sin(yaw),fz=Math.cos(yaw),rx=-Math.cos(yaw),rz=Math.sin(yaw);
+  else if(!chatting&&state!='end'){const [f,s]=axes(),fx=Math.sin(yaw),fz=Math.cos(yaw),rx=-Math.cos(yaw),rz=Math.sin(yaw);
    let mx=fx*f+rx*s,mz=fz*f+rz*s;const l=Math.hypot(mx,mz);
    if(l>0){const sp=(me.alive?(K.ShiftLeft?7.5:5):9)*dt;me.x+=mx/l*sp;me.z+=mz/l*sp;if(me.alive)[me.x,me.z]=collide(me.x,me.z);walkPh+=dt*10}
    me.ry=Math.atan2(mx||fx,mz||fz);if(l==0)me.ry=yaw}
   if(me.alive&&state=='play'){me.av.g.position.set(me.x,0,me.z);me.av.g.rotation.y=me.ry;sendT-=dt;if(sendT<=0){sendT=.066;send({t:'pos',x:me.x,z:me.z,ry:me.ry})}}
-  for(const p of P.values()){if(p.id==myId||!p.alive||!p.av)continue;const g=p.av.g;const ox=g.position.x,oz=g.position.z;g.position.x+=(p.tx-ox)*Math.min(1,dt*10);g.position.z+=(p.tz-oz)*Math.min(1,dt*10);
+  for(const p of P.values()){if(p.id==myId||!p.alive||!p.av)continue;const g=p.av.g;const ox=g.position.x,oz=g.position.z;g.position.x+=(p.tx-ox)*Math.min(1,dt*12);g.position.z+=(p.tz-oz)*Math.min(1,dt*12);
    let dr=p.try-g.rotation.y;dr=Math.atan2(Math.sin(dr),Math.cos(dr));g.rotation.y+=dr*Math.min(1,dt*10);const sp=Math.hypot(g.position.x-ox,g.position.z-oz)/dt;p.ph+=sp*dt*2;
    const sw=sp>.5?Math.sin(p.ph)*.7:0;p.av.legs[0].rotation.x=sw;p.av.legs[1].rotation.x=-sw;p.av.arms[1].rotation.x=-sw;p.av.arms[0].rotation.x=-1.4}
-  if(me.alive){const sw=(K.KeyW||K.KeyS||K.KeyA||K.KeyD)&&!chatting?Math.sin(walkPh)*.7:0;me.av.legs[0].rotation.x=sw;me.av.legs[1].rotation.x=-sw;me.av.arms[1].rotation.x=-sw;me.av.arms[0].rotation.x=-1.4}
+  if(me.alive){const sw=(K.KeyW||K.KeyS||K.KeyA||K.KeyD||joy.id!=null)&&!chatting?Math.sin(walkPh)*.7:0;me.av.legs[0].rotation.x=sw;me.av.legs[1].rotation.x=-sw;me.av.arms[1].rotation.x=-sw;me.av.arms[0].rotation.x=-1.4}
   for(const p of P.values()){if(!p.av||!p.alive)continue;p.emoT-=dt;const want=p.emoT>0?p.emo:p.calm;if(p.av.face.material!==FACES[want])p.av.face.material=FACES[want]}
   // camera (third person, over the shoulder)
   const cp=Math.cos(pitch),dir=new THREE.Vector3(Math.sin(yaw)*cp,Math.sin(pitch),Math.cos(yaw)*cp);
@@ -329,7 +354,8 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
   camera.position.copy(cam);camera.lookAt(cam.clone().add(dir));
   if(me.alive)me.av.g.visible=true;
   // HUD
-  const h=state=='play'&&me.alive?aimHit():null,tp=h&&h.object.userData.pid?P.get(h.object.userData.pid):null;
+  hudT-=dt;const slow=hudT<=0;if(slow){hudT=.1;aimCache=state=='play'&&me.alive?aimHit():null}
+  const h=aimCache,tp=h&&h.object.userData.pid?P.get(h.object.userData.pid):null;
   $('cross').className=tp?'hot':'';$('aim').textContent=tp?tp.name:'';
   $('timer').textContent='⏱ '+Math.floor(timeLeft/60)+':'+String(timeLeft%60).padStart(2,'0');
   $('alive').textContent='👥 '+[...P.values()].filter(p=>p.alive).length+' alive';
@@ -337,9 +363,9 @@ function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;
   if(state=='play'&&!me.alive)acts='<div class="act">👻 WASD FLY · SPACE UP · C DOWN · SHIFT = FAST</div>';
   if($('acts').innerHTML!=acts)$('acts').innerHTML=acts;
   $('click').style.display=locked||state=='end'?'none':'block';
-  drawMap();
+  if(slow)drawMap();
  }else{const t=now/1000*.05;camera.position.set(M.W/2+Math.cos(t)*48,30,M.W/2+Math.sin(t)*48);camera.lookAt(M.W/2,0,M.W/2)}
  for(const t of tracers){t.t-=dt;if(t.t<=0)scene.remove(t.l)}for(let i=tracers.length-1;i>=0;i--)if(tracers[i].t<=0)tracers.splice(i,1);
- composer.render();requestAnimationFrame(loop)}
+ renderer.render(scene,camera);requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 </script></body></html>

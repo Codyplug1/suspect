@@ -70,7 +70,7 @@ function answer(g,b,from,low,others){
  if(/where (are|r) (you|u)|where you at|wya|where are y/.test(low))return rnd([`I'm in ${a}`,`${a}`,`in ${a} rn`]);
  if(/who.*(with|see|saw|seen)|see anyone|seen anyone|saw anyone/.test(low)){const l=Object.entries(b.seen).filter(([,s])=>g.t-s.t<30).map(([id])=>g.players.find(p=>p.id==+id)).filter(p=>p&&p.alive&&p!==b);
   return l.length?`recently I saw ${l.map(p=>p.name).join(', ')}`:'nobody, been alone for a while 😬'}
- if(/who.*(imp|killer|did it|kill|murder|sus)|any (idea|clue)|suspect|thoughts|what do you think/.test(low)){if(lie){const f=fake();return f?rnd([`I think it's ${f.name}`,`${f.name} for sure`,`${f.name} keeps disappearing...`]):'idk'}
+ if(/who.*(imp|killer|did it|did this|kill|murder|sus)|^who\b.{0,12}$|who is it|who could it be|whodunit|which one|any (idea|clue)|suspect|thoughts|what do you think|your guess|guess|tell me who/.test(low)){if(lie){const f=fake();return f?rnd([`I think it's ${f.name}`,`${f.name} for sure`,`${f.name} keeps disappearing...`]):'idk'}
   const t=topSus(g,b);return t?(b.knows===t?`it's ${t.name}! I SAW IT`:`my guess is ${t.name}`):rnd(['no clue yet','idk, no evidence','nobody stands out yet'])}
  if(/body|bodies|dead|died|who.*(dead|died|gone)/.test(low)){const l=g.bodies.filter(x=>b.found.has(x.id));const all=g.bodies.length;
   return l.length?`I found ${l.map(x=>x.name+' in '+x.a).join(', ')}`:all?`${all} dead so far, I haven't found any bodies myself`:'nobody died yet'}
@@ -106,7 +106,20 @@ Object.assign(SLANG,{yo:'yo',hi:'hi',hii:'hi',hiii:'hi',helo:'hello',hallo:'hell
  dum:'dumb',stoopid:'stupid',ez:'easy',rip:'dead',f:'dead',oof:'dead',
  kinda:'kind of',sorta:'sort of',gotta:'got to',lemme:'let me',gimme:'give me',dunno:'i dont know',ion:'i dont',
  alive:'alive',living:'alive',remaining:'alive',left:'left',
- together:'together',group:'together',squad:'together',team:'together'});
+ together:'together',group:'together',squad:'together',team:'together',
+ whodidit:'who did it',whoisit:'who is it',whomst:'who',whom:'who',wht:'what',wha:'what',whta:'what',waht:'what',hbu:'how about you',wbu:'how about you',
+ sussin:'sus',suspect:'suspect',suspicous:'sus',suspicios:'sus',sussie:'sus',sussyy:'sus',killers:'imposter',murder:'kill',kiling:'killing',
+ bodie:'body',bodyy:'body',corps:'body',ghost:'dead',ghosts:'dead',
+ plz:'please',pleas:'please',helpp:'help',hlp:'help',halp:'help',sos:'help',
+ frfr:'for real',srsly:'seriously',rly:'really',realy:'really',sooo:'so',soo:'so',ofc:'of course',obv:'obviously',obvi:'obviously',def:'definitely',prob:'probably',probs:'probably',
+ dw:'do not worry',ig:'i guess',iirc:'i think',imo:'i think',imho:'i think',afaik:'i think',jk:'joking',jw:'just wondering',
+ bruv:'bro',bestie:'bro',fam:'bro',homie:'bro',buddy:'bro',man:'bro',
+ sry:'sorry',soz:'sorry',srry:'sorry',mb:'my bad',
+ hlo:'hello',helloo:'hello',heya:'hey',hai:'hi',
+ goin:'going',comin:'coming',doin:'doing',nothin:'nothing',somethin:'something',talkin:'talking',lookin:'looking',
+ yourself:'you',urself:'you',yours:'your',youre:'you are',ure:'you are',
+ werent:'were not',wasnt:'was not',cant:'can not',wont:'will not',couldnt:'could not',shouldnt:'should not',
+ tf:'the',wtf:'what',omg:'wow',omfg:'wow',wow:'wow',woah:'wow',whoa:'wow'});
 function norm(t){return t.toLowerCase().replace(/[^a-z0-9?!' ]/g,' ').split(/\s+/).filter(Boolean).map(w=>{const p=(w.match(/[?!]+$/)||[''])[0],c=w.replace(/[?!']/g,'');return (SLANG[c]||c)+p}).join(' ')}
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]==b[j-1]?0:1));p=t}}return d[b.length]}
 function findNames(g,low,from){const words=low.split(' ');const score=p=>{const n=p.name.toLowerCase(),base=n.replace(/[0-9]+$/,'');
@@ -143,6 +156,9 @@ function extra(g,b,from,low,others){const tgt=others[0],a=area(b),lie=b.role=='i
  if(/how many .*(dead|died|bodies)|how many .*killed/.test(low))return `${g.bodies.length} dead so far`;
  if(tgt&&/alive|dead\?|is .* ok/.test(low))return tgt.alive?`${tgt.name} is alive${b.seen[tgt.id]?', saw them in '+b.seen[tgt.id].a:''}`:`${tgt.name} is dead 💀`;
  if(/when .*(see|saw)/.test(low)&&tgt){const s=b.seen[tgt.id];return s?`${ago(g,s.t)} in ${s.a}`:'never'}
+ if(/how about you|and you\??$/.test(low))return rnd([`I'm in ${a}, all good`,'scared but alive','same lol']);
+ if(/^wow|crazy|insane|no way/.test(low))return rnd(['ikr','crazy','fr']);
+ if(/joking|just kidding/.test(low))return rnd(['lol','😂','ok you got me']);
  if(/run|hurry|quick|fast/.test(low))return rnd(['running!','going going','🏃']);
  if(/hungry|food|pizza|eat/.test(low))return rnd(['the Kitchen is right there lol','pizza after this round','starving']);
  if(/bored|boring/.test(low))return rnd(['wait till someone dies lol','same','then go find the imposter 😤']);
