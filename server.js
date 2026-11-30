@@ -11,7 +11,7 @@ const wss=new WebSocketServer({server:srv});
 
 const MAXP=8,ROUND=300,KILLCD=25;
 const COLORS=['#e8403a','#3a7ae8','#3cc850','#f2c230','#a058e8','#f08a30','#30d0d0','#f478b8'];
-const BOTN=['Blocky','Noob','Pixel','Bacon','Turbo','Nugget','Ziggy','Captain','Waffles','Sprout','Muffin','Rex','Jelly','Biscuit','Ninja','Pickles','Taco','Bolt','Coco','Dino'];
+const BOTN=['Blocky','Nova','Pixel','Bacon','Turbo','Nugget','Ziggy','Captain','Waffles','Sprout','Muffin','Rex','Jelly','Biscuit','Ninja','Pickles','Taco','Bolt','Coco','Dino'];
 const games=new Map();let NID=1;
 const rnd=a=>a[Math.random()*a.length|0];
 function newCode(){let c;do{c=Math.random().toString(36).slice(2,7).toUpperCase()}while(c.length<5||games.has(c));return c}
@@ -22,7 +22,8 @@ function mkP(name,ws,bot){return{id:NID++,name,ws,bot,color:'#fff',x:0,z:0,ry:0,
 function send(p,o){if(p.ws&&p.ws.readyState==1)p.ws.send(JSON.stringify(o))}
 function bc(g,o){const s=JSON.stringify(o);for(const p of g.players)if(p.ws&&p.ws.readyState==1)p.ws.send(s)}
 function fillBots(g){g.players=g.players.filter(p=>!p.bot);const n=botCount(g.players.length,g.botsOn),used=new Set(g.players.map(p=>p.name.toLowerCase()));
- for(let i=0;i<n;i++){let nm;do{nm=rnd(BOTN)+(Math.random()<.4?(10+Math.random()*89|0):'')}while(used.has(nm.toLowerCase()));used.add(nm.toLowerCase());g.players.push(mkP(nm,null,true))}
+ const usedBase=new Set([...used].map(n=>n.replace(/[0-9]+$/,'')));
+ for(let i=0;i<n;i++){let base;do{base=rnd(BOTN)}while(usedBase.has(base.toLowerCase()));usedBase.add(base.toLowerCase());const nm=base+(Math.random()<.4?(10+Math.random()*89|0):'');used.add(nm.toLowerCase());g.players.push(mkP(nm,null,true))}
  g.players.forEach((p,i)=>p.color=COLORS[i%COLORS.length])}
 function lobbyMsg(g){bc(g,{t:'lobby',code:g.code,priv:g.priv,host:g.host,botsOn:g.botsOn,countdown:g.countdown==null?null:Math.ceil(g.countdown),players:g.players.map(p=>({id:p.id,name:p.name,bot:p.bot,color:p.color}))})}
 const area=p=>ML.areaOf(M,p.x,p.z),dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -57,7 +58,8 @@ function topSus(g,b){let top=null,ts=25;for(const o of g.players){if(o===b||!o.a
 function answer(g,b,from,low,others){
  const lie=b.role=='imp',a=area(b),fake=()=>rnd(g.players.filter(p=>p.alive&&p!==b&&p.role!='imp'));
  const tgt=others[0];
- if(/^(hi|hey|hello|yo|sup|hii+)\b/.test(low))return rnd([`hey ${from.name}!`,'yo','hi 👋',`sup ${from.name}`]);
+ const ex=extra(g,b,from,low,others);if(ex)return ex;
+ if(/^(hi|hey|hello|yo|sup|hii+|howdy|hola)\b/.test(low))return rnd([`hey ${from.name}!`,'yo','hi 👋',`sup ${from.name}`]);
  if(/thank|thx|ty\b/.test(low))return rnd(['np!','anytime','👍']);
  if(/are you (the )?(imp|killer|murder)|is it you|did you (do it|kill)|r u (the )?imp|you('re| are) (the )?imp|you('re| are) sus/.test(low))return rnd(lie?["no?? I've been doing my rounds","why would it be me","I'm literally innocent bro",`nah, I bet it's ${(fake()||from).name}`]:["no! I'm crew 😭","not me, I swear","I'm innocent, I've been in "+a,"it's not me, ask anyone"]);
  if(tgt&&/(is|was) .*(imp|killer|sus|safe|innocent|crew|trust)|(trust|clear|suspect)/.test(low)){const s=(b.knows===tgt?999:0)+(b.sus[tgt.id]||0);
@@ -84,17 +86,95 @@ function answer(g,b,from,low,others){
  if(/name|who are you/.test(low))return `I'm ${b.name}`;
  if(/yes|yeah|yep/.test(low))return rnd(['ok','alright','👍']);if(/\bno\b|nope|nah/.test(low))return rnd(['ok...','fair','hmm']);
  return rnd(['hmm?','what do you mean','idk','huh','true','ok','fr?','not sure tbh'])}
-function hear(g,from,text){const low=text.toLowerCase();const accuse=/sus|imp|kill|did it|shoot|liar|murder|it was|its /.test(low)&&!/\?/.test(low);
- const named=g.players.filter(p=>p!==from&&p.name.length>=2&&low.includes(p.name.toLowerCase()));
+// ---- language helpers: slang, typos, nicknames ----
+const SLANG={u:'you',ya:'you',yu:'you',r:'are',ur:'your',wya:'where are you',wyd:'what are you doing',imp:'imposter',impostor:'imposter',imposters:'imposter',impo:'imposter',killer:'imposter',murderer:'imposter',sussy:'sus',suspicious:'sus',sussus:'sus',
+ wat:'what',wut:'what',wht:'what',whos:'who is',wheres:'where is',whats:'what is',hows:'how is',ppl:'people',rn:'right now',idk:'i dont know',pls:'please',plz:'please',bc:'because',cuz:'because',coz:'because',y:'why',
+ n:'and',thx:'thanks',ty:'thanks',k:'ok',kk:'ok',okay:'ok',ded:'dead',kiled:'killed',kild:'killed',sawn:'saw',seen:'saw',bodys:'bodies',corpse:'body',gonna:'going to',wanna:'want to',lets:'let us',im:'i am',dont:'do not',didnt:'did not',isnt:'is not',
+ hes:'he is',shes:'she is',theyre:'they are',bro:'bro',bruh:'bro',dude:'bro',yall:'everyone',guys:'everyone',everybody:'everyone',all:'everyone',hru:'how are you',gg:'good game',wp:'well played',brb:'be right back',tbh:'honestly',fr:'for real',ngl:'honestly'};
+Object.assign(SLANG,{yo:'yo',hi:'hi',hii:'hi',hiii:'hi',helo:'hello',hallo:'hello',hey:'hey',heyy:'hey',sup:'sup',wassup:'sup',whatsup:'sup',wsp:'sup',gm:'hi',
+ wher:'where',were:'where',whre:'where',wherre:'where',whr:'where',wer:'where',hwo:'how',hw:'how',wo:'who',whoo:'who',hoo:'who',wy:'why',whi:'why',wen:'when',wn:'when',
+ imposer:'imposter',imoster:'imposter',impster:'imposter',imposta:'imposter',impasta:'imposter',sussy:'sus',suss:'sus',sussi:'sus',sketchy:'sus',shady:'sus',weird:'sus',fishy:'sus',
+ kil:'kill',kll:'kill',stab:'kill',stabbed:'killed',murdered:'killed',slain:'killed',offed:'killed',eliminated:'killed',deceased:'dead',died:'died',dies:'died',passed:'died',
+ cafe:'cafeteria',caf:'cafeteria',kitch:'kitchen',elec:'electrical',electric:'electrical',sec:'security',med:'medbay',stor:'storage',lob:'lobby',gar:'garage',
+ ok:'ok',okk:'ok',oki:'ok',okie:'ok',yea:'yes',yeah:'yes',yep:'yes',yup:'yes',ye:'yes',nah:'no',nope:'no',naw:'no',
+ tho:'though',thru:'through',abt:'about',bout:'about',smth:'something',sth:'something',sum1:'someone',some1:'someone',any1:'anyone',ne1:'anyone',every1:'everyone',evry:'every',
+ 2:'to',4:'for',b4:'before',l8r:'later',gr8:'great',m8:'mate',w:'with',wit:'with',wif:'with',w8:'wait',hold:'wait',chill:'wait',
+ omw:'on my way',otw:'on my way',np:'no problem',nvm:'never mind',lmk:'let me know',ikr:'i know right',smh:'disappointed',istg:'i swear',ong:'i swear',deadass:'for real',
+ noob:'noob',nub:'noob',newb:'noob',bot:'bot',bots:'bot',npc:'bot',ai:'bot',
+ cmon:'come on',c:'see',cya:'bye',bai:'bye',gtg:'bye',g2g:'bye',ttyl:'bye',
+ pls:'please',plss:'please',plez:'please',thnx:'thanks',thank:'thanks',thankyou:'thanks',tysm:'thanks',
+ dum:'dumb',stoopid:'stupid',ez:'easy',rip:'dead',f:'dead',oof:'dead',
+ kinda:'kind of',sorta:'sort of',gotta:'got to',lemme:'let me',gimme:'give me',dunno:'i dont know',ion:'i dont',
+ alive:'alive',living:'alive',remaining:'alive',left:'left',
+ together:'together',group:'together',squad:'together',team:'together'});
+function norm(t){return t.toLowerCase().replace(/[^a-z0-9?!' ]/g,' ').split(/\s+/).filter(Boolean).map(w=>{const p=(w.match(/[?!]+$/)||[''])[0],c=w.replace(/[?!']/g,'');return (SLANG[c]||c)+p}).join(' ')}
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]==b[j-1]?0:1));p=t}}return d[b.length]}
+function findNames(g,low,from){const words=low.split(' ');const score=p=>{const n=p.name.toLowerCase(),base=n.replace(/[0-9]+$/,'');
+  if(words.includes(n)||(n.length>3&&low.includes(n)))return 3;if(words.includes(base))return 2;
+  if(words.some(w=>w.length>=3&&(base.startsWith(w)||(base.length>=4&&lev(w,base)<=(base.length>=5?2:1)))))return 1;return 0};
+ return g.players.filter(p=>p!==from).map(p=>[p,score(p)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0])}
+function findRoom(low){const r=M.rooms.find(r=>low.includes(r.name.toLowerCase()));if(r)return r;const al={kitchen:'Kitchen',cafe:'Cafeteria',caf:'Cafeteria',lab:'Lab',storage:'Storage',lobby:'Lobby',spawn:'Lobby',security:'Security',sec:'Security',garage:'Garage',med:'Medbay',medbay:'Medbay',hospital:'Medbay',elec:'Electrical',electric:'Electrical',electrical:'Electrical'};
+ for(const w of low.split(' '))if(al[w])return M.rooms.find(r=>r.name==al[w]);return null}
+const JOKES=['why did the crewmate bring a ladder? to reach the next level 😂','I would tell a joke about the imposter but it might kill you','what do you call a sus potato? a spy-tato 🥔'];
+function why(g,b,t){const s=b.seen[t.id];const bod=g.bodies.find(x=>b.found.has(x.id)&&s&&x.a==s.a);
+ if(b.knows===t)return `because I literally saw ${t.name} kill someone`;if(bod)return `I saw ${t.name} in ${s.a} right when ${bod.name} died there`;
+ if((b.sus[t.id]||0)>20)return `people keep saying it and ${t.name} was ${s?'in '+s.a:'nowhere to be seen'}`;return `I don't really think ${t.name} is sus`}
+function extra(g,b,from,low,others){const tgt=others[0],a=area(b),lie=b.role=='imp';
+ const room=findRoom(low);
+ if(room&&/go|check|look|meet|come|head|walk|run|search|lets/.test(low)){
+  if(/meet|everyone|group|together/.test(low)){for(const o of g.players)if(o.bot&&o.alive&&o.role!='imp'&&Math.random()<.7){pathTo(o,room.cx+(Math.random()-.5)*4,room.cz+(Math.random()-.5)*4);o.idle=12;o.follow=null}return rnd([`ok everyone to ${room.name}!`,`coming to ${room.name}`,`omw`,`see you in ${room.name}`,'👍'])}
+  pathTo(b,room.cx,room.cz);b.check=room.name;b.idle=8;b.follow=null;return rnd([`checking ${room.name}`,`on my way to ${room.name}`,`ok going to ${room.name}`])}
+ if(tgt&&/^why|why is|why do|why are|reason|how do you know|proof|evidence/.test(low))return lie?`${tgt.name} was acting weird near ${rnd(M.rooms).name}`:why(g,b,tgt);
+ if(/^why|how do you know|proof|evidence/.test(low)){const t=topSus(g,b);return t?why(g,b,t):'I have no proof of anything yet'}
+ if(tgt&&/how did|how .* die|what happened to|who killed/.test(low)){const bod=g.bodies.find(x=>x.id==tgt.id);if(!bod)return `${tgt.name} is still alive I think`;return b.found.has(bod.id)?`${tgt.name} got stabbed in ${bod.a}`:`I heard ${tgt.name} died in ${bod.a}, didn't see it`}
+ if(/who is safe|who .* trust|who .* innocent|who .* clear/.test(low)){if(lie){const f=g.players.filter(p=>p.alive&&p!==b);return `I trust ${rnd(f).name}`}
+  const safe=g.players.filter(p=>p.alive&&p!==b&&!(b.sus[p.id]>15)&&b.knows!==p&&b.seen[p.id]);return safe.length?`I think ${safe.slice(0,2).map(p=>p.name).join(' and ')} are safe`:'I trust nobody right now'}
+ if(tgt&&/with|near|next to/.test(low)&&/who/.test(low)){const s=b.seen[tgt.id];if(!s)return `haven't seen ${tgt.name}`;const w=Object.entries(b.seen).filter(([id,x])=>+id!=tgt.id&&x.a==s.a&&Math.abs(x.t-s.t)<10).map(([id])=>g.players.find(p=>p.id==+id)).filter(Boolean);return w.length?`${tgt.name} was with ${w.map(p=>p.name).join(', ')}`:`${tgt.name} was alone in ${s.a}`}
+ if(/what did you see|anything|saw anything|notice/.test(low)){if(b.knows)return `I saw ${b.knows.name} kill someone!!`;const f=g.bodies.filter(x=>b.found.has(x.id));if(f.length)return `found ${f[0].name} dead in ${f[0].a}`;const s=Object.entries(b.seen).sort((x,y)=>y[1].t-x[1].t)[0];const p=s&&g.players.find(q=>q.id==+s[0]);return p?`nothing weird, last saw ${p.name} in ${s[1].a}`:'nothing yet'}
+ if(/where .* body|where .* dead|where did .* die/.test(low)){const f=g.bodies.filter(x=>b.found.has(x.id));return f.length?f.map(x=>`${x.name} in ${x.a}`).join(', '):g.bodies.length?'not sure where, I haven\'t found one':'no bodies yet'}
+ if(/who .*(alive|still here|playing|left)|list|who is in (the )?game/.test(low)){const l=g.players.filter(p=>p.alive).map(p=>p.name);return `alive: ${l.join(', ')}`}
+ if(/who .*(died|dead|killed)|who .* gone/.test(low)&&!tgt){return g.bodies.length?`dead: ${g.bodies.map(x=>x.name).join(', ')}`:'nobody died yet'}
+ if(/where .*(should|do) i go|where to go|what should i do/.test(low)){const f=g.players.filter(p=>p.alive&&p!==b&&p!==from).map(p=>area(p));const crowd=f.sort((x,y)=>f.filter(v=>v==y).length-f.filter(v=>v==x).length)[0];return lie?`go check ${rnd(M.rooms).name} alone 😇`:crowd?`go where people are, ${crowd} seems busy`:'stick with me'}
+ if(/where .*imposter|where .*killer/.test(low)){if(lie)return `last I saw them near ${rnd(M.rooms).name}`;const t=b.knows||topSus(g,b);if(!t)return 'if I knew I would shoot them lol';const s=b.seen[t.id];return s?`if it's ${t.name}, they were in ${s.a} ${ago(g,s.t)}`:`I think it's ${t.name} but I don't know where`}
+ if(tgt&&/follow|go (to|with)|stick with|protect|guard/.test(low)&&!/me\b/.test(low)){if(!tgt.alive)return `${tgt.name} is dead...`;b.follow=tgt;b.followT=25;b.path=[];return `ok, following ${tgt.name}`}
+ if(/stop following|leave me|go away|stop/.test(low)){b.follow=null;b.path=[];return rnd(['ok ok','fine 😢','bye then'])}
+ if(/do you trust me|trust me\?|am i sus|is it me|you think its me/.test(low)){const s=b.sus[from.id]||0;return lie?'yeah I trust you':s>60?'honestly... you are kinda sus':s>20?'a little unsure tbh':'yeah I trust you'}
+ if(/who .*(near|close|next to|around) (you|u)|anyone (with|near) you|are you alone/.test(low)){const l=g.players.filter(p=>p.alive&&p!==b&&dist(p,b)<10).map(p=>p.name);return l.length?`${l.join(', ')} ${l.length>1?'are':'is'} near me`:'nobody, I\'m alone 😬'}
+ if(/how many .*(dead|died|bodies)|how many .*killed/.test(low))return `${g.bodies.length} dead so far`;
+ if(tgt&&/alive|dead\?|is .* ok/.test(low))return tgt.alive?`${tgt.name} is alive${b.seen[tgt.id]?', saw them in '+b.seen[tgt.id].a:''}`:`${tgt.name} is dead 💀`;
+ if(/when .*(see|saw)/.test(low)&&tgt){const s=b.seen[tgt.id];return s?`${ago(g,s.t)} in ${s.a}`:'never'}
+ if(/run|hurry|quick|fast/.test(low))return rnd(['running!','going going','🏃']);
+ if(/hungry|food|pizza|eat/.test(low))return rnd(['the Kitchen is right there lol','pizza after this round','starving']);
+ if(/bored|boring/.test(low))return rnd(['wait till someone dies lol','same','then go find the imposter 😤']);
+ if(/what time|what day/.test(low))return 'time to find the imposter ⏱';
+ if(/win|winning|lose|losing/.test(low))return rnd(['we got this','crew is gonna win','not if the imposter wins first']);
+ if(/what room|which room|where am i/.test(low))return `you're in ${area(from)}`;
+ if(/are you (a )?bot|r you real|are you real|are you ai|robot/.test(low))return rnd(['no?? 😅','bro I\'m real','beep boop... jk','what makes you think that']);
+ if(/good game|well played|nice|good job|gj|great/.test(low))return rnd(['thanks!','gg','😎','ty ty']);
+ if(/sorry|my bad|oops/.test(low))return rnd(['it\'s ok','all good','forgiven 😤']);
+ if(/bye|gtg|be right back|leaving/.test(low))return rnd(['bye!','cya','noo don\'t leave']);
+ if(/noob|bad|trash|stupid|dumb|idiot|loser|shut up|stfu/.test(low))return rnd(['rude 😭','you\'re the noob','ok bro','calm down lol','that\'s mean']);
+ if(/joke|funny|make me laugh/.test(low))return rnd(JOKES);
+ if(/gun|weapon|knife/.test(low))return lie?'yeah I have my gun 🔫':rnd(['everyone has a gun, careful who you shoot','gun ready 🔫']);
+ if(/how .* play|rules|what do i do|how does this work/.test(low))return 'find the imposter and shoot them. but if you shoot an innocent you both die!';
+ if(/favorite|fav|like/.test(low))return rnd(['pizza 🍕','this game obv','not dying']);
+ if(/\bold\b|\bage\b|where .* from/.test(low))return rnd(['old enough to survive','I\'m from the Lobby lol']);
+ if(/role|crewmate|crew/.test(low))return lie?'crewmate obviously':'crewmate!';
+ if(/scared|afraid|hide/.test(low))return rnd(['me too','stick with me','let\'s group up in Lobby']);
+ if(/love|ily|cute/.test(low))return rnd(['❤️','aww','focus on the game lol']);
+ return null}
+function hear(g,from,text){const low=norm(text);const accuse=/sus|imp|kill|did it|shoot|liar|murder|it was|its /.test(low)&&!/\?/.test(low);
+ const named=findNames(g,low,from);
  if(accuse)for(const p of named)for(const b of g.players)if(b.bot&&b.alive&&b!==p&&b.role!='imp')b.sus[p.id]=(b.sus[p.id]||0)+(from.bot?14:24);
  if(from.bot)return; // bots only answer humans (avoids endless bot chatter)
  const live=g.players.filter(b=>b.bot&&b.alive);
  let resp=named.filter(p=>p.bot&&p.alive);const others=named.filter(p=>!resp.includes(p)||named.length>1);
  if(resp.length){const r=resp[0];const rest=named.filter(p=>p!==r);
   if(!rest.length&&/imp|sus|kill|did it|murder|liar|shoot/.test(low)){say(g,r,rnd(["it wasn't me!!","what?? I was in "+area(r),"no way, I'm innocent","why me 😭","stop lying "+from.name,"I'm crew I swear"]));return}
+  if(!rest.length&&/alive|are you ok|you good/.test(low)){say(g,r,rnd(["yep I'm alive lol","still alive 😅","yeah I'm good"]));return}
   if(!rest.length&&/where/.test(low)){say(g,r,rnd([`I'm in ${area(r)}`,`${area(r)}`,`in ${area(r)} rn`]));return}
   say(g,r,answer(g,r,from,low,rest.length?rest:named.filter(p=>p!==r)));return}
- if(/\?|anyone|guys|everyone|where|who|how|what|help|follow|you/.test(low)||named.length){const near=live.slice().sort((x,y)=>dist(x,from)-dist(y,from));
+ if(/\?|anyone|everyone|where|who|how|what|help|follow|you|^(hi|hey|hello|yo|sup|howdy|hola)\b|joke|funny|good game|well played|thanks|sorry|bye|lol|lmao|haha|meet|check|bored|hungry|scared|win|should|trust|alive|dead|died|imposter|sus/.test(low)||named.length){const near=live.slice().sort((x,y)=>dist(x,from)-dist(y,from));
   const n=/everyone|guys|all/.test(low)?Math.min(3,near.length):1;for(let i=0;i<n;i++)say(g,near[i],answer(g,near[i],from,low,named),1+i*1.2+Math.random())}}
 
 function nearestWp(x,z){const ar=ML.areaOf(M,x,z);let best=0,bd=1e9;for(let i=0;i<M.wps.length;i++){const w=M.wps[i];const d=Math.hypot(w.x-x,w.z-z)+(ML.areaOf(M,w.x,w.z)==ar?0:60);if(d<bd){bd=d;best=i}}return best}
@@ -124,6 +204,7 @@ function botTick(g,b,dt){if(!b.alive)return;const alive=g.players.filter(p=>p.al
  else{if(b.knows&&!b.knows.alive)b.knows=null;let tgt=b.knows;
   if(!tgt){let bs=69;for(const o of alive){const s=b.sus[o.id]||0;if(s>bs){bs=s;tgt=o}}}
   if(tgt){if(canSee(b,tgt)&&dist(b,tgt)<18){b.aimT+=dt;b.path=[];b.ry=Math.atan2(tgt.x-b.x,tgt.z-b.z);if(b.aimT>(b.knows?1.2:2.6)){b.aimT=0;shoot(g,b,tgt)}return}b.aimT=0;goal=tgt;spd=4.2}}
+ if(b.check&&area(b)==b.check&&b.path.length<=1){const c=b.check;b.check=null;if(!g.bodies.some(x=>x.a==c&&b.found.has(x.id)))say(g,b,rnd([`${c} is clear`,`nobody dead in ${c}`,`checked ${c}, all good`]))}
  if(!goal&&b.follow){b.followT-=dt;if(!b.follow.alive||b.followT<=0)b.follow=null;else if(dist(b,b.follow)>3){goal=b.follow;spd=4.6}else{b.path=[];return}}
  if(!goal&&b.stay>0){b.stay-=dt;b.path=[];return}
  if(goal){b.repath-=dt;if(b.repath<=0||!b.path.length){b.repath=1;if(area(b)==area(goal)||dist(b,goal)<4)b.path=[{x:goal.x,z:goal.z}];else pathTo(b,goal.x,goal.z)}}
