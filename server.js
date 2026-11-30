@@ -30,7 +30,7 @@ function canSee(a,b){const d=dist(a,b);if(d>16)return false;return area(a)==area
 
 function start(g){fillBots(g);g.state='play';g.t=0;g.bodies=[];g.chatQ=[];
  const lob=M.rooms.find(r=>r.name=='Lobby');
- g.players.forEach((p,i)=>{const a=i/g.players.length*Math.PI*2;Object.assign(p,{x:lob.cx+Math.cos(a)*3.5,z:lob.cz+Math.sin(a)*3.5,ry:0,alive:true,role:'crew',sus:{},seen:{},found:new Set(),path:[],knows:null,aimT:0,victim:null,cd:0,lastShot:-9,idle:1+Math.random()*3,chatT:8+Math.random()*15})});
+ g.players.forEach((p,i)=>{const a=i/g.players.length*Math.PI*2;Object.assign(p,{x:lob.cx+Math.cos(a)*3.5,z:lob.cz+Math.sin(a)*3.5,ry:0,alive:true,role:'crew',sus:{},seen:{},found:new Set(),path:[],knows:null,aimT:0,victim:null,follow:null,stay:0,cd:0,lastShot:-9,idle:1+Math.random()*3,chatT:8+Math.random()*15})});
  const imp=rnd(g.players);imp.role='imp';imp.cd=15;g.imp=imp.id;
  for(const p of g.players)send(p,{t:'start',you:p.id,role:p.role,cd:p.role=='imp'?15:0,time:ROUND,players:g.players.map(q=>({id:q.id,name:q.name,bot:q.bot,color:q.color,x:q.x,z:q.z}))})}
 function end(g,winner,why){if(g.state!='play')return;g.state='end';const imp=g.players.find(p=>p.id==g.imp);
@@ -51,11 +51,51 @@ function shoot(g,s,t){if(g.state!='play'||!s.alive||!t||!t.alive||s===t)return;i
  die(g,t,'shot',s);die(g,s,'misfire',s);sys(g,`💥 ${s.name} shot ${t.name}, who was innocent. They both died.`);checkWin(g)}
 function knife(g,k,v){if(g.state!='play'||!k.alive||k.role!='imp'||k.cd>0||!v||!v.alive||v===k||dist(k,v)>3)return;die(g,v,'knife',k);k.cd=KILLCD;send(k,{t:'cd',v:KILLCD});checkWin(g)}
 
-function hear(g,from,text){const low=text.toLowerCase();const accuse=/sus|imp|kill|did it|shoot|liar|saw|murder|it was|its/.test(low);
- for(const p of g.players){if(p===from||!p.alive||p.name.length<2||!low.includes(p.name.toLowerCase()))continue;
-  if(accuse)for(const b of g.players)if(b.bot&&b.alive&&b!==p&&b.role!='imp')b.sus[p.id]=(b.sus[p.id]||0)+(from.bot?14:24);
-  if(p.bot&&Math.random()<.75)say(g,p,accuse?rnd(["it wasn't me!!","what?? I was in "+area(p),"no way, I'm innocent","why me 😭","stop lying "+from.name,"I literally saw nothing"]):rnd(["yeah?","I'm in "+area(p),"what's up","hi "+from.name]))}
- if(/where|anyone|help/.test(low))for(const b of g.players)if(b.bot&&b.alive&&b!==from&&Math.random()<.25){say(g,b,rnd(["I'm in "+area(b),area(b)+" here","coming!","on my way"]));break}}
+// ---------- bot brain: answers questions from what each bot actually saw ----------
+const ago=(g,t)=>{const s=Math.round(g.t-t);return s<5?'just now':s+'s ago'};
+function topSus(g,b){let top=null,ts=25;for(const o of g.players){if(o===b||!o.alive)continue;const s=(b.knows===o?999:0)+(b.sus[o.id]||0);if(s>ts){ts=s;top=o}}return top}
+function answer(g,b,from,low,others){
+ const lie=b.role=='imp',a=area(b),fake=()=>rnd(g.players.filter(p=>p.alive&&p!==b&&p.role!='imp'));
+ const tgt=others[0];
+ if(/^(hi|hey|hello|yo|sup|hii+)\b/.test(low))return rnd([`hey ${from.name}!`,'yo','hi 👋',`sup ${from.name}`]);
+ if(/thank|thx|ty\b/.test(low))return rnd(['np!','anytime','👍']);
+ if(/are you (the )?(imp|killer|murder)|is it you|did you (do it|kill)|r u (the )?imp|you('re| are) (the )?imp|you('re| are) sus/.test(low))return rnd(lie?["no?? I've been doing my rounds","why would it be me","I'm literally innocent bro",`nah, I bet it's ${(fake()||from).name}`]:["no! I'm crew 😭","not me, I swear","I'm innocent, I've been in "+a,"it's not me, ask anyone"]);
+ if(tgt&&/(is|was) .*(imp|killer|sus|safe|innocent|crew|trust)|(trust|clear|suspect)/.test(low)){const s=(b.knows===tgt?999:0)+(b.sus[tgt.id]||0);
+  if(lie)return tgt.role=='imp'?'idk':rnd([`${tgt.name} has been acting weird tbh`,`I don't trust ${tgt.name}`,`${tgt.name}?? kinda sus yeah`]);
+  if(s>200)return `YES. I SAW ${tgt.name} kill someone!!`;if(s>60)return `${tgt.name} is really sus to me`;if(s>20)return `a little sus maybe`;return rnd([`I think ${tgt.name} is safe`,`${tgt.name} seems fine to me`,`no idea about ${tgt.name} yet`])}
+ if(tgt&&/where|seen|see|saw|last|find/.test(low)){if(!tgt.alive)return `${tgt.name} is dead...`;const s=b.seen[tgt.id];
+  if(lie&&Math.random()<.4)return `last saw ${tgt.name} in ${rnd(M.rooms).name}`;return s?`last saw ${tgt.name} in ${s.a}, ${ago(g,s.t)}`:`haven't seen ${tgt.name} at all`}
+ if(/where (are|r) (you|u)|where you at|wya|where are y/.test(low))return rnd([`I'm in ${a}`,`${a}`,`in ${a} rn`]);
+ if(/who.*(with|see|saw|seen)|see anyone|seen anyone|saw anyone/.test(low)){const l=Object.entries(b.seen).filter(([,s])=>g.t-s.t<30).map(([id])=>g.players.find(p=>p.id==+id)).filter(p=>p&&p.alive&&p!==b);
+  return l.length?`recently I saw ${l.map(p=>p.name).join(', ')}`:'nobody, been alone for a while 😬'}
+ if(/who.*(imp|killer|did it|kill|murder|sus)|any (idea|clue)|suspect|thoughts|what do you think/.test(low)){if(lie){const f=fake();return f?rnd([`I think it's ${f.name}`,`${f.name} for sure`,`${f.name} keeps disappearing...`]):'idk'}
+  const t=topSus(g,b);return t?(b.knows===t?`it's ${t.name}! I SAW IT`:`my guess is ${t.name}`):rnd(['no clue yet','idk, no evidence','nobody stands out yet'])}
+ if(/body|bodies|dead|died|who.*(dead|died|gone)/.test(low)){const l=g.bodies.filter(x=>b.found.has(x.id));const all=g.bodies.length;
+  return l.length?`I found ${l.map(x=>x.name+' in '+x.a).join(', ')}`:all?`${all} dead so far, I haven't found any bodies myself`:'nobody died yet'}
+ if(/time|how long|minute|clock/.test(low)){const s=Math.max(0,Math.ceil(ROUND-g.t));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} left`}
+ if(/how many|alive|players|people left|us left/.test(low)){const n=g.players.filter(p=>p.alive).length;return `${n} of us alive`}
+ if(/follow|come( with| here|)|help me|protect|stick with/.test(low)){b.follow=from;b.followT=25;b.path=[];return rnd(['coming!','on my way','ok I\'ll stick with you','got your back'])}
+ if(/stay|wait|stop|stand/.test(low)){b.follow=null;b.stay=10;b.path=[];return rnd(['ok waiting','staying here','👍'])}
+ if(tgt&&/shoot|kill|get|attack/.test(low)){if(lie)return `ok I'll watch ${tgt.name}`;b.sus[tgt.id]=(b.sus[tgt.id]||0)+30;return (b.sus[tgt.id]||0)>69?`on it 🔫`:`I'm not sure about ${tgt.name} yet...`}
+ if(/what.*(doing|up)|wyd/.test(low))return b.victim||b.knows?'hunting 👀':b.follow?`following ${b.follow.name}`:`walking around ${a}`;
+ if(/lol|lmao|haha|😂/.test(low))return rnd(['lol','😂','LMAO']);
+ if(/innocent|not me|trust me/.test(low))return rnd(lie?['ok I believe you','sure 👍']:(b.sus[from.id]||0)>40?['hmm idk...','prove it',"that's what the imposter would say"]:['ok I trust you','alright','👍']);
+ if(/how are|how r u|you ok/.test(low))return rnd(['scared lol','fine, just paranoid','ok so far']);
+ if(/name|who are you/.test(low))return `I'm ${b.name}`;
+ if(/yes|yeah|yep/.test(low))return rnd(['ok','alright','👍']);if(/\bno\b|nope|nah/.test(low))return rnd(['ok...','fair','hmm']);
+ return rnd(['hmm?','what do you mean','idk','huh','true','ok','fr?','not sure tbh'])}
+function hear(g,from,text){const low=text.toLowerCase();const accuse=/sus|imp|kill|did it|shoot|liar|murder|it was|its /.test(low)&&!/\?/.test(low);
+ const named=g.players.filter(p=>p!==from&&p.name.length>=2&&low.includes(p.name.toLowerCase()));
+ if(accuse)for(const p of named)for(const b of g.players)if(b.bot&&b.alive&&b!==p&&b.role!='imp')b.sus[p.id]=(b.sus[p.id]||0)+(from.bot?14:24);
+ if(from.bot)return; // bots only answer humans (avoids endless bot chatter)
+ const live=g.players.filter(b=>b.bot&&b.alive);
+ let resp=named.filter(p=>p.bot&&p.alive);const others=named.filter(p=>!resp.includes(p)||named.length>1);
+ if(resp.length){const r=resp[0];const rest=named.filter(p=>p!==r);
+  if(!rest.length&&/imp|sus|kill|did it|murder|liar|shoot/.test(low)){say(g,r,rnd(["it wasn't me!!","what?? I was in "+area(r),"no way, I'm innocent","why me 😭","stop lying "+from.name,"I'm crew I swear"]));return}
+  if(!rest.length&&/where/.test(low)){say(g,r,rnd([`I'm in ${area(r)}`,`${area(r)}`,`in ${area(r)} rn`]));return}
+  say(g,r,answer(g,r,from,low,rest.length?rest:named.filter(p=>p!==r)));return}
+ if(/\?|anyone|guys|everyone|where|who|how|what|help|follow|you/.test(low)||named.length){const near=live.slice().sort((x,y)=>dist(x,from)-dist(y,from));
+  const n=/everyone|guys|all/.test(low)?Math.min(3,near.length):1;for(let i=0;i<n;i++)say(g,near[i],answer(g,near[i],from,low,named),1+i*1.2+Math.random())}}
 
 function nearestWp(x,z){const ar=ML.areaOf(M,x,z);let best=0,bd=1e9;for(let i=0;i<M.wps.length;i++){const w=M.wps[i];const d=Math.hypot(w.x-x,w.z-z)+(ML.areaOf(M,w.x,w.z)==ar?0:60);if(d<bd){bd=d;best=i}}return best}
 function pathTo(b,x,z){const s=nearestWp(b.x,b.z),e=nearestWp(x,z),prev=new Map([[s,-1]]),q=[s];
@@ -84,6 +124,8 @@ function botTick(g,b,dt){if(!b.alive)return;const alive=g.players.filter(p=>p.al
  else{if(b.knows&&!b.knows.alive)b.knows=null;let tgt=b.knows;
   if(!tgt){let bs=69;for(const o of alive){const s=b.sus[o.id]||0;if(s>bs){bs=s;tgt=o}}}
   if(tgt){if(canSee(b,tgt)&&dist(b,tgt)<18){b.aimT+=dt;b.path=[];b.ry=Math.atan2(tgt.x-b.x,tgt.z-b.z);if(b.aimT>(b.knows?1.2:2.6)){b.aimT=0;shoot(g,b,tgt)}return}b.aimT=0;goal=tgt;spd=4.2}}
+ if(!goal&&b.follow){b.followT-=dt;if(!b.follow.alive||b.followT<=0)b.follow=null;else if(dist(b,b.follow)>3){goal=b.follow;spd=4.6}else{b.path=[];return}}
+ if(!goal&&b.stay>0){b.stay-=dt;b.path=[];return}
  if(goal){b.repath-=dt;if(b.repath<=0||!b.path.length){b.repath=1;if(area(b)==area(goal)||dist(b,goal)<4)b.path=[{x:goal.x,z:goal.z}];else pathTo(b,goal.x,goal.z)}}
  else if(!b.path.length){b.idle-=dt;if(b.idle<=0){const r=rnd(M.rooms);pathTo(b,r.cx+(Math.random()-.5)*6,r.cz+(Math.random()-.5)*6);b.idle=2+Math.random()*6}}
  if(b.path.length){const p=b.path[0],dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz);if(d<.3)b.path.shift();else{const s=Math.min(d,spd*dt);b.x+=dx/d*s;b.z+=dz/d*s;b.ry=Math.atan2(dx,dz)}}}
